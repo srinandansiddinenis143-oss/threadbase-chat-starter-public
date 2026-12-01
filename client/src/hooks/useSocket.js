@@ -1,42 +1,42 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { io } from "socket.io-client";
 import { useAuth } from "../auth/AuthContext.jsx";
-// Task: npm install socket.io-client, then:  import { io } from "socket.io-client";
 
-// TODO (Tasks 3-4): implement the live socket connection.
-//
-// export function useSocket(roomId) {
-//   const { token } = useAuth();
-//   const [messages, setMessages] = useState([]);
-//   const [socket, setSocket] = useState(null);
-//
-//   useEffect(() => {
-//     if (!token) return;
-//     const s = io(import.meta.env.VITE_SOCKET_URL, { auth: { token } }); // token -> handshake.auth.token
-//     setSocket(s);
-//     s.emit("room:join", roomId);
-//     const onMessage = (msg) => setMessages((prev) => [...prev, msg]);
-//     s.on("chat:message", onMessage);
-//     return () => {
-//       s.off("chat:message", onMessage);   // remove THIS listener
-//       s.disconnect();                     // close the connection
-//     };
-//   }, [token, roomId]);
-//
-//   const sendMessage = useCallback(
-//     (text) => socket?.emit("chat:message", { roomId, text }),
-//     [socket, roomId]
-//   );
-//
-//   return { messages, sendMessage };
-// }
-
-// Placeholder so the app runs before you implement the hook.
-// Replace this whole function with the real implementation above.
 export function useSocket(roomId) {
-  useAuth(); // token is available here via useAuth().token
-  const [messages] = useState([]);
-  const sendMessage = useCallback((text) => {
-    console.log("sendMessage not wired yet:", roomId, text);
-  }, [roomId]);
+  const { token } = useAuth();
+  const [messages, setMessages] = useState([]);
+  const [socket, setSocket] = useState(null);
+
+  useEffect(() => {
+    if (!token) return;
+
+    // The token travels in the handshake and arrives as socket.handshake.auth.token.
+    const s = io(import.meta.env.VITE_SOCKET_URL, { auth: { token } });
+    setSocket(s);
+
+    // Join the room on every (re)connect so a dropped connection rejoins it.
+    const onConnect = () => s.emit("room:join", roomId);
+    const onMessage = (msg) => setMessages((prev) => [...prev, msg]);
+    const onConnectError = (err) => console.error("[useSocket] connect error:", err.message);
+
+    s.on("connect", onConnect);
+    s.on("chat:message", onMessage);
+    s.on("connect_error", onConnectError);
+
+    return () => {
+      s.off("connect", onConnect);
+      s.off("chat:message", onMessage);
+      s.off("connect_error", onConnectError);
+      s.disconnect();
+      setSocket(null);
+      setMessages([]);
+    };
+  }, [token, roomId]);
+
+  const sendMessage = useCallback(
+    (text) => socket?.emit("chat:message", { roomId, text }),
+    [socket, roomId]
+  );
+
   return { messages, sendMessage };
 }
